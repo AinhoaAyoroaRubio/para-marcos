@@ -21,7 +21,7 @@
 <body>
 <main class="game" id="game">
  <section class="game-shell" aria-label="Minijuego">
-  <header class="hud"><span class="wave" id="waveLabel">OLEADA 1/3</span><span id="enemyLabel">5 criaturas</span><div class="hud-right"><span class="hearts" id="hearts" aria-label="3 vidas"><span>♥</span><span>♥</span><span>♥</span></span></div></header>
+  <header class="hud"><span class="wave" id="waveLabel">OLEADA 1/3</span><div class="hud-right"><span class="hearts" id="hearts" aria-label="3 vidas"><span>♥</span><span>♥</span><span>♥</span></span></div></header>
   <div class="field" id="field">
    <canvas id="canvas" width="560" height="650" aria-label="Jardín con un lanzaguisantes de hielo y criaturas"></canvas><div class="boost-area"><button class="action boost-button" id="boost" type="button" aria-label="Activar potenciador de nieve" hidden>BOOST?!?!</button><span class="boost-status" id="boostStatus" hidden aria-live="polite"></span></div>
    <div class="overlay start-overlay" id="start"><div class="start-panel"><button class="action" id="play">ARE YOU READY?</button><p class="start-controls">Arrastra el lanzaguisantes de hielo o usa las flechas del teclado. Dispara automáticamente.</p></div></div>
@@ -137,7 +137,10 @@ const sound=(()=>{
   victory(){[72,76,79,84,86,88,84].forEach((n,i)=>tone(midi(n),.34,.062,'triangle',i*.12));tone(midi(48),.65,.04,'sine',.48)},
   fail:sadPhrase,
   laugh:vocalLaugh,
-  chew(){for(let i=0;i<3;i++){const t=.55+i*.28;noise(.13,.065,t,1550);tone(175,.12,.04,'triangle',t,80);tone(510,.045,.02,'sine',t+.04,205)}},
+  chew(){[.95,1.52,2.03].forEach((t,i)=>{
+   noise(.115,.12,t,1850);noise(.075,.085,t+.035,3600);tone(215-i*14,.10,.08,'triangle',t,90);
+   noise(.105,.075,t+.13,1050);tone(145,.085,.055,'sine',t+.13,71);
+  })},
   summon(){[48,55,50].forEach((n,i)=>tone(midi(n),.17,.045,'triangle',i*.09));noise(.15,.024,.1,950)},
   transform(){[60,64,67,72,76,79,84].forEach((n,i)=>tone(midi(n),.32,.055,'triangle',i*.17));noise(.65,.075,1,1900);tone(160,.64,.08,'sawtooth',1.22,65);[72,76,79].forEach((n,i)=>tone(midi(n),.48,.06,'triangle',1.52+i*.12))},
   fire(){noise(.095,.035,0,1800);tone(470,.14,.045,'triangle',0,145)},
@@ -213,22 +216,72 @@ function drawMinion(e){
  ctx.fillStyle='#425140';ctx.fillRect(-5,-13,10,4);ctx.fillStyle='#e7e5c4';ctx.fillRect(-4,-13,3,2);
  ctx.restore();rr(e.x-16,e.y-38,32,4,2,'#263f2fba');if(e.hp>0)rr(e.x-16,e.y-38,32*e.hp/e.maxHp,4,2,'#d6dda1');
 }
-function drawEating(e){
- if(!(e.brainTimer>0&&e.brainElapsed<1.45))return;
- const t=e.brainElapsed,approach=clamp(t/.52,0,1),returning=clamp((t-1.22)/.23,0,1),amount=approach*(1-returning);
- const x=34-31*amount,y=0-9*amount;
- line(14,0,x+6,y+5,'#718f66',8);ellipse(x+5,y+5,6,5,'#a2b287','#526747',1.4);
- const bite=t<.63?0:t<.91?1:t<1.19?2:3;
- if(bite<3){const lobes=[[-6,-4,6,5],[1,-6,7,5],[7,-2,6,5],[-5,2,6,5],[2,3,6,4],[7,2,4,4]];
-  for(let i=0;i<lobes.length-bite*2;i++){const [dx,dy,rx,ry]=lobes[i];ellipse(x+dx,y+dy,rx,ry,'#ecb1c2','#a15e79',1.25)}
-  if(bite===0){line(x-6,y-2,x-1,y,'#b97896',1.3);line(x+2,y-6,x+2,y+2,'#b97896',1.3)}
+function brainShape(bite){
+ ctx.beginPath();
+ // A cohesive lobulated silhouette; the left edge loses a scalloped piece on each bite.
+ if(bite===0){
+  ctx.moveTo(-2,-13);ctx.bezierCurveTo(-6,-17,-13,-14,-15,-10);ctx.bezierCurveTo(-20,-10,-22,-3,-18,1);ctx.bezierCurveTo(-21,7,-15,12,-9,11);ctx.bezierCurveTo(-5,15,1,13,3,11);ctx.bezierCurveTo(10,14,18,10,18,5);ctx.bezierCurveTo(23,1,22,-6,17,-8);ctx.bezierCurveTo(14,-15,6,-16,1,-13);ctx.quadraticCurveTo(-1,-15,-2,-13);
+ }else if(bite===1){
+  ctx.moveTo(-2,-13);ctx.bezierCurveTo(2,-16,13,-16,17,-8);ctx.bezierCurveTo(22,-6,23,1,18,5);ctx.bezierCurveTo(18,10,10,14,3,11);ctx.bezierCurveTo(-1,15,-8,13,-11,11);
+  ctx.quadraticCurveTo(-5,8,-9,4);ctx.quadraticCurveTo(-2,2,-6,-2);ctx.quadraticCurveTo(0,-5,-4,-9);ctx.quadraticCurveTo(0,-11,-2,-13);
+ }else{
+  ctx.moveTo(6,-14);ctx.bezierCurveTo(10,-16,15,-12,17,-8);ctx.bezierCurveTo(22,-6,23,1,18,5);ctx.bezierCurveTo(18,10,11,13,6,12);
+  ctx.quadraticCurveTo(10,8,5,5);ctx.quadraticCurveTo(10,2,5,-1);ctx.quadraticCurveTo(9,-5,4,-8);ctx.quadraticCurveTo(9,-11,6,-14);
  }
+ ctx.closePath();
+}
+function drawBrain(x,y,bite){
+ if(bite>=3)return;
+ ctx.save();ctx.translate(x,y);
+ brainShape(bite);ctx.fillStyle=gradient(-10,-13,12,12,'#ffd3df','#db8eac');ctx.fill();ctx.strokeStyle='#8c4d6c';ctx.lineWidth=1.9;ctx.lineJoin='round';ctx.stroke();
+ // The continuous folded grooves stay clipped inside the remaining brain, including the bite marks.
+ ctx.save();brainShape(bite);ctx.clip();ctx.strokeStyle='#ac6583';ctx.lineWidth=1.42;ctx.lineCap='round';ctx.lineJoin='round';
+ const groove=(start,parts)=>{ctx.beginPath();ctx.moveTo(...start);for(const q of parts)ctx.bezierCurveTo(...q);ctx.stroke()};
+ groove([-2,-14],[[2,-10,-5,-8,-2,-5],[2,-1,-3,1,-1,4],[2,8,0,10,2,13]]);
+ groove([-14,-10],[[-9,-12,-6,-6,-11,-4],[-14,-3,-12,1,-8,1],[-4,0,-6,7,-10,8]]);
+ groove([-19,4],[[-15,5,-15,9,-11,9],[-6,10,-7,4,-4,3]]);
+ groove([5,-12],[[3,-8,9,-7,12,-9],[16,-11,18,-6,15,-4],[12,-1,7,-4,8,-1]]);
+ groove([3,-5],[[3,-1,9,0,10,3],[10,8,5,5,4,9],[3,12,6,14,9,13]]);
+ groove([18,-3],[[15,-2,13,1,16,4],[19,7,13,10,11,7]]);
+ ctx.restore();
+ // A soft highlight reinforces the single curved mass rather than discrete spheres.
+ ctx.fillStyle='#ffedf2b0';ctx.beginPath();ctx.ellipse(9,-10,4,1.7,-.15,0,Math.PI*2);ctx.fill();
+ ctx.restore();
+}
+function drawEating(e){
+ if(!(e.brainTimer>0&&e.brainElapsed<2.35))return;
+ const t=e.brainElapsed,approach=clamp((t-.35)/.48,0,1),returning=clamp((t-2.03)/.32,0,1),amount=approach*(1-returning);
+ const recoil=t>=.95&&t<1.52?Math.sin((t-.95)/.57*Math.PI)*18:t>=1.52&&t<2.03?Math.sin((t-1.52)/.51*Math.PI)*18:0;
+ const x=38-35*amount+recoil,y=-3-6*amount;
+ const bite=t<.95?0:t<1.52?1:t<2.03?2:3;
+ line(14,0,x+6,y+12,'#718f66',8);ellipse(x+5,y+12,7,4.7,'#a2b287','#526747',1.4);
+ drawBrain(x,y,bite);
 }
 function drawEnemy(e){
  if(e.kind==='minion'){drawMinion(e);return}
  const boss=e.kind==='boss',rage=boss&&e.rage,helmet=e.kind==='helmet'&&e.hp>e.maxHp/2,sz=rage?2.16:boss?1.95:1;
  ctx.save();ctx.translate(e.x,e.y);ctx.scale(sz,sz);const sway=Math.sin(clock*(rage?12:5)+e.phase)*3;
- if(rage){const glow=ctx.createRadialGradient(0,-16,11,0,-16,45);glow.addColorStop(0,'#f2524a80');glow.addColorStop(.58,'#aa293982');glow.addColorStop(1,'#6a172900');ellipse(0,-15,46,53,glow);path([[-27,-8],[-34,-26],[-27,-22],[-32,-48],[-15,-39],[-13,-58],[-2,-48],[7,-62],[14,-46],[32,-51],[27,-27],[36,-37],[29,-9]],'#542e58','#3b2443',2)}
+ if(rage){
+  // A moving, translucent energy field instead of a static shape resembling hair.
+  const pulse=.5+.5*Math.sin(clock*6),glow=ctx.createRadialGradient(0,-13,7,0,-13,55+pulse*5);
+  glow.addColorStop(0,'#f85f4260');glow.addColorStop(.48,'#d634526f');glow.addColorStop(.78,'#b1324333');glow.addColorStop(1,'#a72c4300');
+  ellipse(0,-13,51+pulse*4,57+pulse*5,glow);
+  ctx.save();ctx.lineCap='round';
+  for(let i=0;i<7;i++){
+   const a=clock*1.65+i*Math.PI*2/7,r=1.0+.055*Math.sin(clock*9+i*2),x=Math.cos(a)*43*r,y=-13+Math.sin(a)*47*r;
+   const a2=a+.42,x2=Math.cos(a2)*43*r,y2=-13+Math.sin(a2)*47*r;
+   ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(Math.cos(a+.2)*53*r,-13+Math.sin(a+.2)*56*r,x2,y2);
+   ctx.strokeStyle=i%2?'#ff8b6a65':'#f841657d';ctx.lineWidth=2.2+pulse*.65;ctx.stroke();
+   ctx.strokeStyle='#ffcb9c90';ctx.lineWidth=.85;ctx.stroke();
+  }
+  for(let i=0;i<14;i++){
+   const life=((clock*(.65+(i%3)*.10)+i*.173)%1),side=i%2?1:-1,x=side*(27+16*Math.sin(life*Math.PI)+5*Math.sin(i*7+clock*3)),y=28-life*88;
+   const size=(1.1+2.3*Math.sin(life*Math.PI));
+   ctx.globalAlpha=Math.sin(life*Math.PI)*.82;ellipse(x,y,size,size*.8,i%3?'#ff7652':'#ffce87');
+   if(i%3===0)line(x,y+size,x-side*2,y+size+4,'#ffb083',1.25);
+  }
+  ctx.restore();
+ }
  if(e.slow>0){ellipse(0,-8,35,42,'#b4f1ff38','#defaffb0',1.8);for(let i=0;i<7;i++){const a=i*.9+clock*1.2;ellipse(Math.cos(a)*37,-8+Math.sin(a)*40,2.5,2.5,'#f3fdff')}}
  ellipse(0,25,23,7,'#263f2e55');
  line(-10,6,-13+sway,23,'#39495b',8);line(10,6,13-sway,23,'#39495b',8);rr(-23+sway,20,16,6,3,'#293745');rr(6-sway,20,16,6,3,'#293745');
@@ -238,7 +291,7 @@ function drawEnemy(e){
  path([[-18,-35],[-13,-46],[-6,-39],[5,-49],[9,-40],[21,-43],[19,-31]],boss?'#6c436f':'#496b57','#3a5148',2);
  if(!rage){ellipse(-9,-23,8,7,'#f6eadb','#526b52',1.4);ellipse(9,-22,6,8,'#f6eadb','#526b52',1.4);ellipse(-7,-22,3.5,3.5,'#243d35');ellipse(8,-21,3.2,3.2,'#243d35');
  rr(-9,-12,18,8,3,'#47594e');rr(-6,-12,4,4,1,'#fff2dc');rr(2,-12,4,3,1,'#fff2dc');}
- if(rage){path([[-19,-32],[-3,-24],[-4,-17],[-17,-19]],'#fff0d3','#502433',1.8);path([[3,-24],[19,-32],[17,-19],[4,-17]],'#fff0d3','#502433',1.8);ellipse(-10,-23,4,4,'#f8424f','#6c293a',1.4);ellipse(10,-23,4,4,'#f8424f','#6c293a',1.4);const chewing=e.brainTimer>0&&e.brainElapsed<1.45,jaw=chewing?5+9*Math.abs(Math.sin(e.brainElapsed*18)):12;rr(-14,-13,28,jaw,3,'#34253c');for(const x of [-11,-4,3,10])path([[x,-12],[x+4,-12],[x+2,-12+Math.min(7,jaw*.57)]],'#fbe5c1');line(-20,-31,-4,-25,'#4e293d',3);line(4,-25,20,-31,'#4e293d',3)}
+ if(rage){path([[-19,-32],[-3,-24],[-4,-17],[-17,-19]],'#fff0d3','#502433',1.8);path([[3,-24],[19,-32],[17,-19],[4,-17]],'#fff0d3','#502433',1.8);ellipse(-10,-23,4,4,'#f8424f','#6c293a',1.4);ellipse(10,-23,4,4,'#f8424f','#6c293a',1.4);const chewing=e.brainTimer>0&&e.brainElapsed<2.35,jaw=chewing?5+10*Math.abs(Math.sin(e.brainElapsed*19)):12;rr(-14,-13,28,jaw,3,'#34253c');for(const x of [-11,-4,3,10])path([[x,-12],[x+4,-12],[x+2,-12+Math.min(7,jaw*.57)]],'#fbe5c1');line(-20,-31,-4,-25,'#4e293d',3);line(4,-25,20,-31,'#4e293d',3)}
  if(helmet){rr(-24,-47,48,18,8,gradient(-22,-47,20,-28,'#b7d0de','#577589'),'#3f576b',2.6);rr(-27,-34,54,7,3,'#788d9d','#3f576b',2);line(-12,-44,0,-44,'#e0eef3',2)}
  if(boss){path([[-23,-35],[-25,-56],[-12,-50],[0,-64],[12,-50],[25,-56],[23,-35]],gradient(-20,-60,18,-34,'#f1d99c','#b69150'),'#665642',2.5);path([[-23,-43],[23,-43],[23,-35],[-23,-35]],'#d5bf84', '#665642',1.4);line(-19,-40,19,-40,'#f3d9a2',1.5);ellipse(0,-53,4.4,4.7,'#c47b99','#92714f',1.1);if(!rage){ellipse(-18,-12,3,2.3,'#b46e7c');ellipse(18,-12,3,2.3,'#b46e7c')}}
  drawEating(e);ctx.restore();
@@ -250,7 +303,7 @@ function drawBurn(e){
  for(let i=0;i<5;i++){const a=i*1.25+clock*3,px=e.x+Math.cos(a)*size,py=e.y-12+Math.sin(a)*size*.75;path([[px-3,py+5],[px-4,py-1],[px,py-8-Math.sin(clock*12+i)*3],[px+4,py-1],[px+3,py+5]],'#ef733cba');ellipse(px,py+2,1.8,3.8,'#ffe09c')}
 }
 function puff(x,y,c,count=7){for(let i=0;i<count;i++){const a=Math.random()*Math.PI*2,s=20+Math.random()*100;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.45+Math.random()*.4,max:.85,r:2+Math.random()*4,c})}}
-function updateHud(){ $('waveLabel').textContent=wave===3?'JEFE FINAL':'OLEADA '+wave+'/3';$('enemyLabel').hidden=wave===3;$('enemyLabel').textContent=wave===3?'':enemies.filter(e=>e.hp>0).length+' criaturas';[...$('hearts').children].forEach((el,i)=>el.classList.toggle('missing',i>=lives));$('hearts').setAttribute('aria-label',lives+' vidas');}
+function updateHud(){ $('waveLabel').textContent=wave===3?'JEFE FINAL':'OLEADA '+wave+'/3';[...$('hearts').children].forEach((el,i)=>el.classList.toggle('missing',i>=lives));$('hearts').setAttribute('aria-label',lives+' vidas');}
 function spawnWave(n){
  wave=n;dir=1;shots=[];hazards=[];fireTimer=0;hazardTimer=2.3;waveDelay=0;boostTime=0;boostUsed=false;fireForm=false;fireMorph=0;
  const kinds=n===1?Array(5).fill('normal'):n===2?['normal','helmet','normal','helmet','normal']:['boss'];
@@ -290,7 +343,7 @@ function addMinions(e){
 }
 function brainHeal(e){
  if(e.brainUsed)return;
- e.brainUsed=true;e.brainHealed=false;e.brainElapsed=0;e.brainTimer=4.10;e.healStartHp=e.hp;e.healElapsed=0;e.shownHp=e.hp;e.laugh=0;
+ e.brainUsed=true;e.brainHealed=false;e.brainElapsed=0;e.brainTimer=5.00;e.healStartHp=e.hp;e.healElapsed=0;e.shownHp=e.hp;e.laugh=0;
  shots=[];hazards=[];hazardTimer=1.15;fireTimer=0;sound.stop();sound.open();sound.reset();sound.chew();
 }
 function advanceHeal(e,dt,grow=false){
@@ -329,8 +382,8 @@ function step(dt){
  if(paused){
   if(big.rageIntro>0){big.rageIntro=Math.max(0,big.rageIntro-dt);big.laugh=Math.max(0,big.laugh-dt);big.flash=Math.max(0,big.flash-dt);advanceHeal(big,dt,true);if(big.rageIntro===0){big.shownHp=big.maxHp;big.displayMaxHp=big.maxHp;big.laugh=0;fireTimer=0;updateBoostUI()}return}
   const before=big.brainElapsed;big.brainElapsed+=dt;big.brainTimer=Math.max(0,big.brainTimer-dt);
-  for(const t of [.63,.91,1.19])if(before<t&&big.brainElapsed>=t)puff(big.x,big.y-18,'#eab3c2',7);
-  if(!big.brainHealed&&big.brainElapsed>=1.45){big.brainHealed=true;big.hp=big.maxHp;big.healElapsed=0;big.laugh=2.65;sound.laugh()}
+  for(const t of [.95,1.52,2.03])if(before<t&&big.brainElapsed>=t)puff(big.x,big.y-18,'#eab3c2',7);
+  if(!big.brainHealed&&big.brainElapsed>=2.35){big.brainHealed=true;big.hp=big.maxHp;big.healElapsed=0;big.laugh=2.65;sound.laugh()}
   if(big.brainHealed){advanceHeal(big,dt);big.laugh=Math.max(0,big.laugh-dt)}
   if(big.brainTimer===0){big.shownHp=big.maxHp;big.laugh=0;fireTimer=0;updateBoostUI()}return
  }
