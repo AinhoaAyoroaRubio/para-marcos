@@ -171,19 +171,20 @@ function drawPlant(x,y,scale=1,sad=false){
  ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
  if(!sad&&player.hit>0&&Math.floor(player.hit*10)%2){ctx.globalAlpha=.5}
  ellipse(0,25,29,9,'#224c3855');
- // Ice crystals sit above the head. The long muzzle is part of the lower face, separated from the crest.
+ // The upward-facing tube extends past the crystal tips, but the crystal hair is drawn IN FRONT of it.
  path([[-3,20],[-35,17],[-29,3],[-15,5],[0,17]],'#318a80','#205f60',2);path([[0,19],[38,16],[29,2],[13,7]],'#70c3a7','#205f60',2);line(-26,12,-5,18,'#bde3bf',2);line(24,10,7,17,'#d9f3c7',2);
  rr(-6,-4,12,30,6,'#76c5b7','#2f777b',2);
  ellipse(0,-11,25,25,gradient(-22,-34,18,14,'#e3fbfb','#62b9cf'),'#2d7a88',2.7);
- path([[-22,-26],[-29,-36],[-15,-34],[-7,-51],[6,-36],[24,-43],[20,-26]],'#a6e8ed','#377e99',2.5);
- path([[-7,-51],[-2,-28],[-15,-34]],'#edfcff');path([[24,-43],[7,-28],[20,-26]],'#7fc9d9');
- ellipse(-16,-11,5.9,8,'#f1ffff');ellipse(16,-11,5.9,8,'#f1ffff');ellipse(-15,sad?-8:-13,2.8,4,'#25485c');ellipse(15,sad?-8:-13,2.8,4,'#25485c');
- ellipse(-19,-1,3.3,2.4,'#e6a8b4');ellipse(19,-1,3.3,2.4,'#e6a8b4');
- // A long, upward-facing muzzle, below both the ice crest and the eyebrows.
- rr(-10,-10,20,29,8,gradient(-10,-9,10,16,'#d5faff','#7dc0d7'),'#367c90',2.3);
- line(-5,-4,-5,13,'#c9f3ff',2.2);
- ellipse(0,-10,12,6,'#256f87','#b9eff7',3);ellipse(0,-10,7,3.1,sad?'#3e6e82':'#204c61');
- if(sad){line(-22,-20,-12,-23,'#245a73',2.7);line(12,-23,22,-20,'#245a73',2.7);for(const x of [-18,18]){const y=-3+(clock*22+(x>0?7:0))%28;path([[x,y-8],[x-3.5,y],[x,y+3],[x+3.5,y]],'#d6f9ff','#71bed7',1);ellipse(x-1,y-.5,1.2,2,'#ffffff')}} 
+ // Layer 1: the long nozzle behind the ice. Its opening is the origin of the upward shots.
+ rr(-10,-63,20,38,9,gradient(-10,-62,10,-20,'#d5faff','#7dc0d7'),'#367c90',2.1);
+ line(-5,-56,-5,-26,'#d5f8ff',2.2);
+ ellipse(0,-63,12,5.8,'#256f87','#b9eff7',3);ellipse(0,-63,6.6,2.7,'#204c61');
+ // Layer 2: overlapping crystal fringe, visually covering the base of the tube.
+ path([[-22,-21],[-30,-33],[-14,-32],[-6,-52],[6,-36],[23,-43],[20,-23],[5,-24],[-4,-22]],'#a6e8ed','#377e99',2.5);
+ path([[-6,-52],[0,-30],[-14,-32]],'#edfcff');path([[23,-43],[7,-27],[20,-23]],'#7fc9d9');
+ ellipse(-10,-10,5.9,8,'#f1ffff');ellipse(10,-10,5.9,8,'#f1ffff');ellipse(-9,sad?-8:-12,2.8,4,'#25485c');ellipse(9,sad?-8:-12,2.8,4,'#25485c');
+ ellipse(-17,-2,3.3,2.4,'#e6a8b4');ellipse(17,-2,3.3,2.4,'#e6a8b4');
+ if(sad){line(-16,-17,-5,-22,'#245a73',2.7);line(5,-22,16,-17,'#245a73',2.7);ctx.beginPath();ctx.moveTo(-7,8);ctx.quadraticCurveTo(0,-2,7,8);ctx.strokeStyle='#30637c';ctx.lineWidth=2.6;ctx.stroke();for(const x of [-14,14]){const y=-3+(clock*22+(x>0?7:0))%28;path([[x,y-8],[x-3.5,y],[x,y+3],[x+3.5,y]],'#d6f9ff','#71bed7',1);ellipse(x-1,y-.5,1.2,2,'#ffffff')}}else line(-4,1,4,1,'#30637c',2);
  if(boostTime>0&&!sad){for(let i=0;i<6;i++){const a=i*Math.PI/3+clock*2;ellipse(Math.cos(a)*31, -13+Math.sin(a)*31,2.5,2.5,'#f1ffff')}}
  ctx.restore();
 }
@@ -202,7 +203,7 @@ function drawEnemy(e){
  rr(-9,-12,18,8,3,'#47594e');rr(-6,-12,4,4,1,'#fff2dc');rr(2,-12,4,3,1,'#fff2dc');
  if(rage){path([[-19,-32],[-3,-24],[-4,-17],[-17,-19]],'#fff0d3','#502433',1.8);path([[3,-24],[19,-32],[17,-19],[4,-17]],'#fff0d3','#502433',1.8);ellipse(-10,-23,4,4,'#f8424f','#6c293a',1.4);ellipse(10,-23,4,4,'#f8424f','#6c293a',1.4);rr(-14,-13,28,12,3,'#34253c');for(const x of [-11,-4,3,10])path([[x,-12],[x+4,-12],[x+2,-6]],'#fbe5c1');line(-20,-31,-4,-25,'#4e293d',3);line(4,-25,20,-31,'#4e293d',3)}
  if(helmet){rr(-24,-47,48,18,8,gradient(-22,-47,20,-28,'#b7d0de','#577589'),'#3f576b',2.6);rr(-27,-34,54,7,3,'#788d9d','#3f576b',2);line(-12,-44,0,-44,'#e0eef3',2)}
- if(boss){path([[-23,-35],[-25,-56],[-12,-50],[0,-64],[12,-50],[25,-56],[23,-35]],gradient(-20,-60,18,-34,'#f1d99c','#b69150'),'#665642',2.5);path([[-23,-43],[23,-43],[23,-35],[-23,-35]],'#d5bf84', '#665642',1.4);line(-19,-40,19,-40,'#f3d9a2',1.5);ellipse(0,-53,4.4,4.7,'#c47b99','#92714f',1.1);ellipse(-18,-28,3,3,'#b46e7c');ellipse(18,-27,3,3,'#b46e7c')}
+ if(boss){path([[-23,-35],[-25,-56],[-12,-50],[0,-64],[12,-50],[25,-56],[23,-35]],gradient(-20,-60,18,-34,'#f1d99c','#b69150'),'#665642',2.5);path([[-23,-43],[23,-43],[23,-35],[-23,-35]],'#d5bf84', '#665642',1.4);line(-19,-40,19,-40,'#f3d9a2',1.5);ellipse(0,-53,4.4,4.7,'#c47b99','#92714f',1.1);ellipse(-18,-12,3,2.3,'#b46e7c');ellipse(18,-12,3,2.3,'#b46e7c')}
  ctx.restore();
  const bw=boss?126:38,bh=boss?9:6,yy=e.y-(rage?151:boss?137:64),left=e.x-bw/2,filled=bw*clamp((e.rage?e.shownHp:e.hp)/e.maxHp,0,1);rr(left,yy,bw,bh,bh/2,'#233c36d9');if(filled>0){rr(left,yy,filled,bh,Math.min(bh/2,filled/2),rage?'#ee5259':boss?'#f0a4a8':helmet?'#c2e9ff':'#f2df9e');if(rage&&e.rageIntro>0&&e.healElapsed>.18&&e.healElapsed<1.48){const glow=Math.min(filled,12);rr(left+filled-glow,yy,glow,bh,Math.min(bh/2,glow/2),'#ffd4c5');}}
  if(e.laugh>0){const bx=clamp(e.x,73,W-73),by=Math.max(9,yy-43);ctx.fillStyle='#ffefd0';ctx.fillRect(bx-64,by,128,34);path([[bx-10,by+33],[bx+12,by+33],[clamp(e.x,bx-30,bx+30),by+45]],'#ffefd0');ctx.fillStyle='#5e2938';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 22px system-ui,sans-serif';ctx.fillText('JA JA JA',bx,by+17)}
@@ -256,7 +257,7 @@ function step(dt){
  player.x=clamp(player.x,40,W-40);
  if(waveDelay>0){waveDelay-=dt;if(waveDelay<=0)spawnWave(wave+1);return}
  if(big&&big.rageIntro>0){big.rageIntro=Math.max(0,big.rageIntro-dt);big.laugh=Math.max(0,big.laugh-dt);big.flash=Math.max(0,big.flash-dt);big.healElapsed+=dt;const progress=clamp((big.healElapsed-.18)/1.30,0,1),smooth=progress*progress*(3-2*progress);big.shownHp=big.healStartHp+(big.maxHp-big.healStartHp)*smooth;if(big.rageIntro===0){big.shownHp=big.maxHp;big.laugh=0;fireTimer=0;updateBoostUI()}return}
- fireTimer-=dt;if(fireTimer<=0){const snow=boostTime>0;shots.push({x:player.x,y:player.y-16,snow});if(snow){sound.snow();puff(player.x,player.y-16,'#f7ffff',5)}else sound.shot();fireTimer=.29}
+ fireTimer-=dt;if(fireTimer<=0){const snow=boostTime>0;shots.push({x:player.x,y:player.y-69,snow});if(snow){sound.snow();puff(player.x,player.y-69,'#f7ffff',5)}else sound.shot();fireTimer=.29}
  const live=enemies.filter(e=>e.hp>0);
  const boss=wave===3,rage=!!(big&&big.rage),baseSpeed=boss?(rage?158:112):wave===1?47:63,margin=boss?(rage?79:67):44;
  const speed=big&&big.rageIntro>0?0:baseSpeed*(big&&big.slow>0?.43:1);
