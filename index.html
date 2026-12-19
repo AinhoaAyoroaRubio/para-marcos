@@ -346,7 +346,7 @@ function spawnFlagReinforcements(){
 }
 function spawnWave(n){
  wave=n;dir=1;shots=[];hazards=[];fireTimer=0;hazardTimer=n===3||n===4?7:2.3;waveDelay=0;boostTime=0;boostUsed=false;fireForm=false;fireMorph=0;deathScene=null;flagDelay=0;
- const kinds=n===1?Array(5).fill('normal'):n===2?['normal','helmet','normal','helmet','normal']:n===3?['helmet','shield','helmet','shield','helmet']:n===4?['flag']:['boss'];
+ const kinds=n===1?Array(5).fill('normal'):n===2?['normal','helmet','normal','helmet','normal']:n===3?['shield','helmet','shield','helmet','shield']:n===4?['flag']:['boss'];
  enemies=kinds.map((kind,i)=>makeEnemy(kind,n>=4?280:92+i*94,n===BOSS_WAVE?185:n===4?265:165,i));
  if(n===4){flagDelay=1.8;sound.flag()}
  updateHud();updateBoostUI();$('announcement').textContent='';
