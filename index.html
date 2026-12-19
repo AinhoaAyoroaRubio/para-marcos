@@ -210,10 +210,41 @@ const sound=(()=>{
  }
  function sadTick(dt){sadTimer-=dt;if(sadTimer<=0)sadPhrase()}
  return {open,stop,tick,reset,sadTick,waveGroan,
-  plant(){tone(262,.09,.045,'triangle',0,175);noise(.075,.025,0,800)},
-  collectSun(){tone(880,.12,.045,'sine');tone(1320,.13,.025,'triangle',.06)},
-  sproutSun(){tone(659,.14,.026,'sine');tone(988,.16,.022,'triangle',.10)},
-  nutCrunch(){noise(.09,.038,0,2100);tone(165,.08,.019,'triangle',0,85)},
+  // Original layered sound effects for the new gardening actions.
+  selectSeed(kind,on){
+   const f=kind==='sunflower'?740:490;
+   tone(f,.075,.038,'triangle',0,on?f*1.22:f*.72);
+   if(on)tone(f*1.5,.075,.024,'sine',.055);
+  },
+  invalidPlant(){tone(180,.13,.048,'triangle',0,123);tone(245,.08,.023,'sine',.02,154)},
+  plant(kind){
+   // A soft soil thump and little rustle, followed by a different plant voice.
+   noise(.15,.082,0,580);tone(165,.13,.095,'sine',0,76);noise(.12,.05,.06,2350);
+   if(kind==='sunflower'){
+    tone(392,.14,.073,'triangle',.035,510);tone(659,.16,.045,'sine',.105,850);tone(988,.095,.023,'sine',.17);
+   }else{
+    tone(240,.16,.080,'triangle',.025,130);noise(.10,.065,.09,1050);tone(350,.11,.041,'triangle',.12,160);
+   }
+  },
+  collectSun(){
+   // Short, clear coin-like reward chime.
+   [84,88,91].forEach((n,i)=>{tone(midi(n),.17,.085,'sine',i*.047);tone(midi(n)*2,.085,.025,'triangle',i*.047)});
+   tone(1568,.22,.036,'sine',.15);noise(.065,.022,0,3800);
+  },
+  sproutSun(){
+   // Rising bell sparkles follow the sun's upward release animation.
+   [72,76,79,84].forEach((n,i)=>{tone(midi(n),.30,.041,'sine',i*.075);tone(midi(n)*2,.16,.017,'triangle',i*.075)});
+   tone(440,.24,.046,'triangle',0,700);noise(.19,.035,.16,3400);
+  },
+  nutCrunch(){
+   // Dry, double shell crunch with a little low-pitched jaw sound.
+   noise(.085,.095,0,2250);noise(.10,.069,.056,1150);tone(235,.10,.060,'triangle',0,104);
+   noise(.055,.058,.13,3450);tone(132,.085,.035,'sine',.12,71);
+  },
+  nutBreak(){
+   noise(.13,.12,0,1850);noise(.21,.068,.07,640);tone(210,.24,.09,'triangle',0,52);
+   [0,.055,.12].forEach((t,i)=>noise(.055,.036,t,1400+i*680));
+  },
   shot(){tone(540,.085,.043,'triangle',0,255);tone(1150,.042,.016,'sine',.004,560)},
   impact(){tone(240,.085,.055,'triangle',0,90);noise(.085,.036,0,1250)},
   armor(){noise(.2,.07,0,2600);tone(980,.12,.038,'triangle',0,510);tone(1480,.09,.028,'sine',.07,850)},
@@ -256,9 +287,9 @@ function updatePlantUI(){
 function resetPlants(){sunBalance=START_SUNS;placedPlants=[];plantTool=null;nextPlantId=1;crunchTimer=0;plantNotice='';plantNoticeTime=0;updatePlantUI()}
 function selectPlant(kind){
  if(!canPlant()||sunBalance<(kind==='sunflower'?SUNFLOWER_COST:NUT_COST))return;
- plantTool=plantTool===kind?null:kind;mouseX=null;dragging=false;plantNoticeTime=0;updatePlantUI();
+ plantTool=plantTool===kind?null:kind;mouseX=null;dragging=false;plantNoticeTime=0;sound.selectSeed(kind,!!plantTool);updatePlantUI();
 }
-function plantingMessage(t){plantNotice=t;plantNoticeTime=1.5}
+function plantingMessage(t){plantNotice=t;plantNoticeTime=1.5;sound.invalidPlant()}
 function plantAt(kind,x,y){
  if(!canPlant())return false;
  const cost=kind==='sunflower'?SUNFLOWER_COST:NUT_COST;
@@ -272,7 +303,7 @@ function plantAt(kind,x,y){
  // Never place a nut directly inside an enemy; plant it in its path instead.
  if(kind==='nut'&&enemies.some(e=>e.hp>0&&Math.abs(e.x-x)<(e.kind==='boss'?43:e.kind==='minion'?18:23)&&Math.abs(e.y-y)<(e.kind==='boss'?55:29))){plantingMessage('Elige un espacio libre');return false}
  sunBalance-=cost;placedPlants.push({kind,id:nextPlantId++,x,y,age:0,charge:0,suns:0,sunRise:0,hp:NUT_EAT_SECONDS,biteStep:0});
- plantTool=null;plantNoticeTime=0;sound.plant();puff(x,y-8,'#d7ca86',7);updatePlantUI();return true;
+ plantTool=null;plantNoticeTime=0;sound.plant(kind);puff(x,y-8,'#d7ca86',7);updatePlantUI();return true;
 }
 function tickPlants(dt){
  plantNoticeTime=Math.max(0,plantNoticeTime-dt);crunchTimer=Math.max(0,crunchTimer-dt);
@@ -349,8 +380,9 @@ function stopForNut(e,nx,ny,dt){
  if(!n){e.eatingNut=null;return false}
  e.eatingNut=n.id;n.hp=Math.max(0,n.hp-dt);
  const nextStep=Math.floor((1-n.hp/NUT_EAT_SECONDS)*5+1e-7);
- if(nextStep>n.biteStep){n.biteStep=nextStep;puff(n.x,n.y-12,'#c49765',8);if(crunchTimer<=0){sound.nutCrunch();crunchTimer=.12}}
- if(n.hp<=1e-7){n.hp=0;puff(n.x,n.y-8,'#d8b27e',15)}
+ if(nextStep>n.biteStep){n.biteStep=nextStep;puff(n.x,n.y-12,'#c49765',8)}
+ if(crunchTimer<=0&&n.hp>1e-7){sound.nutCrunch();crunchTimer=.68}
+ if(n.hp<=1e-7){n.hp=0;sound.nutBreak();puff(n.x,n.y-8,'#d8b27e',15)}
  return true;
 }
 function rnd(seed){return ((Math.sin(seed*127.1+311.7)*43758.5453)%1+1)%1}
@@ -836,7 +868,7 @@ canvas.addEventListener('pointerup',()=>{dragging=false});canvas.addEventListene
 document.addEventListener('keydown',e=>{if(state!=='playing')return;if(['ArrowLeft','ArrowRight','a','d'].includes(e.key)){e.preventDefault();keys.add(e.key)}});
 document.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('blur',()=>{keys.clear();dragging=false});
 $('plantSunflower').addEventListener('click',()=>selectPlant('sunflower'));$('plantNut').addEventListener('click',()=>selectPlant('nut'));
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&plantTool){plantTool=null;updatePlantUI()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&plantTool){sound.selectSeed(plantTool,false);plantTool=null;updatePlantUI()}});
 $('play').addEventListener('click',readyCountdown);$('retry').addEventListener('click',readyCountdown);$('boost').addEventListener('click',activateBoost);
 $('claim').addEventListener('click',()=>{
  if(state!=='won')return;sound.stop();sound.open();sound.prize();state='letter';$('game').hidden=true;$('game').style.display='none';const stage=$('letterStage');stage.hidden=false;window.scrollTo(0,0);
