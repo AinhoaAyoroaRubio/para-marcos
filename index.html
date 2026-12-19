@@ -55,6 +55,14 @@
 .seed:disabled{opacity:.42}
 .game-shell{width:min(94vw,540px,calc((100dvh - 132px)*.87))}
 .field[data-placement]{cursor:crosshair}
+.plant-toolbar .shovel-button{flex:0 0 46px;min-width:44px;padding:6px;gap:0}
+.shovel-icon{display:inline-block;width:25px;height:29px;position:relative;transform:rotate(38deg);pointer-events:none}
+.shovel-icon::before{content:"";position:absolute;top:3px;left:11px;width:4px;height:17px;background:#98683c;border-radius:2px;box-shadow:inset 1px 0 #e8c18a}
+.shovel-icon::after{content:"";position:absolute;bottom:1px;left:5px;width:15px;height:12px;background:linear-gradient(100deg,#d9e8e8,#8da9ad);clip-path:polygon(0 0,100% 0,100% 54%,50% 100%,0 54%)}
+.shovel-icon i{position:absolute;top:0;left:7px;width:12px;height:7px;background:#765136;clip-path:polygon(0 0,100% 0,100% 70%,64% 100%,36% 100%,0 70%)}
+@media (hover:hover) and (pointer:fine){.field[data-placement="shovel"] canvas{cursor:none}}
+@media(max-width:350px){.plant-toolbar{gap:4px}.plant-toolbar .seed{font-size:.72rem;gap:3px;padding-inline:3px}.plant-toolbar .shovel-button{flex-basis:42px;min-width:42px}.sun-balance{min-width:38px}}
+@media(max-height:500px) and (orientation:landscape){.plant-toolbar .shovel-button{flex-basis:35px;min-width:35px}.shovel-icon{transform:rotate(38deg) scale(.8)}}
 @media(max-height:500px) and (orientation:landscape){.game-shell{width:min(72vw,calc((100dvh - 112px)*.87));min-width:0}.plant-toolbar .seed{min-height:32px;padding:4px 3px;font-size:.68rem}.game-shell{gap:6px}.sun-balance{font-size:.75rem;min-width:34px}}
 </style>
 </head>
@@ -66,6 +74,7 @@
    <span class="sun-balance" aria-label="4 soles"><span class="sun-icon" aria-hidden="true">☀</span><span id="sunBalance">4</span></span>
    <button class="action seed" id="plantSunflower" type="button" aria-pressed="false" disabled>Girasol <span class="cost">4 ☀</span></button>
    <button class="action seed" id="plantNut" type="button" aria-pressed="false" disabled>Nuez <span class="cost">5 ☀</span></button>
+   <button class="action seed shovel-button" id="shovel" type="button" aria-label="Pala, quitar una planta" title="Pala" aria-pressed="false" disabled><span class="shovel-icon" aria-hidden="true"><i></i></span></button>
   </div>
   <div class="field" id="field">
    <canvas id="canvas" width="560" height="650" aria-label="Jardín con un lanzaguisantes de hielo y criaturas"></canvas><div class="boost-area"><button class="action boost-button" id="boost" type="button" aria-label="Activar potenciador de nieve" hidden>BOOST?!?!</button><span class="boost-status" id="boostStatus" hidden aria-live="polite"></span></div>
@@ -85,7 +94,7 @@
 const $=id=>document.getElementById(id);
 const canvas=$('canvas'),ctx=canvas.getContext('2d'),W=560,H=650;
 const BOSS_WAVE=5,SHOT_INTERVAL=.43,MINION_SPEED=48,DEFENSE_LINE=580;
-const START_SUNS=4,SUNFLOWER_COST=4,NUT_COST=5,SUN_PERIOD=7,NUT_EAT_SECONDS=5;
+const START_SUNS=4,SUNFLOWER_COST=4,NUT_COST=5,SUN_PERIOD=7,NUT_EAT_SECONDS=5,SHOVEL_REFUND=.15;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const keys=new Set();
 // Música y efectos sintetizados originales; no se descargan archivos de audio.
@@ -217,6 +226,8 @@ const sound=(()=>{
    if(on)tone(f*1.5,.075,.024,'sine',.055);
   },
   invalidPlant(){tone(180,.13,.048,'triangle',0,123);tone(245,.08,.023,'sine',.02,154)},
+  shovelSelect(on){tone(505,.075,.047,'triangle',0,on?650:340);noise(.065,.023,0,1800)},
+  shovelDig(){noise(.19,.084,0,740);noise(.09,.055,.07,2100);tone(175,.13,.075,'triangle',0,82);tone(460,.11,.04,'triangle',.13,330)},
   plant(kind){
    // A soft soil thump and little rustle, followed by a different plant voice.
    noise(.15,.082,0,580);tone(165,.13,.095,'sine',0,76);noise(.12,.05,.06,2350);
@@ -274,20 +285,48 @@ const sound=(()=>{
 })();
 
 let state='ready',wave=1,lives=3,player={x:280,y:580,hit:0},enemies=[],shots=[],hazards=[],particles=[],dir=1,fireTimer=0,hazardTimer=0,waveDelay=0,clock=0,last=0,dragging=false,mouseX=null,shake=0,boostTime=0,boostUsed=false,fireForm=false,fireMorph=0,deathScene=null,flagDelay=0,waveIntro=0;
-let sunBalance=START_SUNS,placedPlants=[],plantTool=null,nextPlantId=1,crunchTimer=0,plantNotice='',plantNoticeTime=0;
+let sunBalance=START_SUNS,placedPlants=[],plantTool=null,nextPlantId=1,crunchTimer=0,plantNotice='',plantNoticeTime=0,shovelHover=null,shovelFeedback=null;
 function canPlant(){const b=activeBoss();return state==='playing'&&fireMorph<=0&&!(b&&(b.rageIntro>0||b.brainTimer>0))}
 function updatePlantUI(){
- const active=canPlant(),flower=$('plantSunflower'),nut=$('plantNut'),balance=$('sunBalance');
+ const active=canPlant(),flower=$('plantSunflower'),nut=$('plantNut'),shovel=$('shovel'),balance=$('sunBalance');
  if(balance.textContent!==String(sunBalance)){balance.textContent=String(sunBalance);balance.parentElement.setAttribute('aria-label',sunBalance+' soles')}
- flower.disabled=!active||sunBalance<SUNFLOWER_COST;nut.disabled=!active||sunBalance<NUT_COST;
+ flower.disabled=!active||sunBalance<SUNFLOWER_COST;nut.disabled=!active||sunBalance<NUT_COST;shovel.disabled=!active;
  if(!active||(plantTool==='sunflower'&&sunBalance<SUNFLOWER_COST)||(plantTool==='nut'&&sunBalance<NUT_COST))plantTool=null;
- flower.setAttribute('aria-pressed',String(plantTool==='sunflower'));nut.setAttribute('aria-pressed',String(plantTool==='nut'));
+ flower.setAttribute('aria-pressed',String(plantTool==='sunflower'));nut.setAttribute('aria-pressed',String(plantTool==='nut'));shovel.setAttribute('aria-pressed',String(plantTool==='shovel'));if(plantTool!=='shovel')shovelHover=null;
  if(plantTool)$('field').setAttribute('data-placement',plantTool);else $('field').removeAttribute('data-placement');
 }
-function resetPlants(){sunBalance=START_SUNS;placedPlants=[];plantTool=null;nextPlantId=1;crunchTimer=0;plantNotice='';plantNoticeTime=0;updatePlantUI()}
+function resetPlants(){sunBalance=START_SUNS;placedPlants=[];plantTool=null;nextPlantId=1;crunchTimer=0;plantNotice='';plantNoticeTime=0;shovelHover=null;shovelFeedback=null;updatePlantUI()}
 function selectPlant(kind){
  if(!canPlant()||sunBalance<(kind==='sunflower'?SUNFLOWER_COST:NUT_COST))return;
  plantTool=plantTool===kind?null:kind;mouseX=null;dragging=false;plantNoticeTime=0;sound.selectSeed(kind,!!plantTool);updatePlantUI();
+}
+function selectShovel(){
+ if(!canPlant())return;
+ plantTool=plantTool==='shovel'?null:'shovel';shovelHover=null;shovelFeedback=null;mouseX=null;dragging=false;plantNoticeTime=0;sound.shovelSelect(!!plantTool);updatePlantUI();
+}
+function shovelTarget(x,y){
+ // The moving shooter is drawn on top and is always protected.
+ if(Math.abs(x-player.x)<=36&&y>=player.y-63&&y<=player.y+28)return {kind:'protected'};
+ const candidates=placedPlants.filter(p=>Math.abs(p.x-x)<=(p.kind==='sunflower'?35:29)&&y>=p.y-(p.kind==='sunflower'?65:39)&&y<=p.y+29);
+ if(!candidates.length)return null;
+ const plant=candidates.reduce((a,b)=>Math.hypot(a.x-x,a.y-y-16)<=Math.hypot(b.x-x,b.y-y-16)?a:b);
+ return {kind:'removable',plant};
+}
+function digAt(x,y){
+ if(!canPlant()||plantTool!=='shovel')return false;
+ const target=shovelTarget(x,y);
+ if(!target||target.kind==='protected'){
+  shovelFeedback={x,y,ok:false,ttl:.8};
+  plantingMessage(target?'No puedes quitar el lanzaguisantes':'Aquí no hay ninguna planta');
+  return false;
+ }
+ const p=target.plant,refund=Math.floor((p.kind==='sunflower'?SUNFLOWER_COST:NUT_COST)*SHOVEL_REFUND);
+ placedPlants=placedPlants.filter(q=>q.id!==p.id);
+ // Release all zombies that were eating the removed barricade.
+ for(const e of enemies)if(e.eatingNut===p.id)e.eatingNut=null;
+ sunBalance+=refund;puff(p.x,p.y-7,'#b99b6f',14);sound.shovelDig();
+ shovelFeedback={x,y,ok:true,ttl:.85};plantNotice=refund+' soles recuperados';plantNoticeTime=1.5;
+ plantTool=null;shovelHover=null;updatePlantUI();return true;
 }
 function plantingMessage(t){plantNotice=t;plantNoticeTime=1.5;sound.invalidPlant()}
 function plantAt(kind,x,y){
@@ -306,7 +345,7 @@ function plantAt(kind,x,y){
  plantTool=null;plantNoticeTime=0;sound.plant(kind);puff(x,y-8,'#d7ca86',7);updatePlantUI();return true;
 }
 function tickPlants(dt){
- plantNoticeTime=Math.max(0,plantNoticeTime-dt);crunchTimer=Math.max(0,crunchTimer-dt);
+ plantNoticeTime=Math.max(0,plantNoticeTime-dt);crunchTimer=Math.max(0,crunchTimer-dt);if(shovelFeedback){shovelFeedback.ttl-=dt;if(shovelFeedback.ttl<=0)shovelFeedback=null}
  for(const p of placedPlants){p.age+=dt;
   if(p.kind==='sunflower'){
    p.charge+=dt;p.sunRise=Math.max(0,p.sunRise-dt);
@@ -364,11 +403,27 @@ function drawSun(p){
  if(p.suns>1){rr(9,8,Math.max(23,13+String(p.suns).length*9),18,5,'#704e28');ctx.fillStyle='#fff7d1';ctx.font='bold 12px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('×'+p.suns,13,17)}
  ctx.restore();
 }
+function drawShovelCursor(x,y,targetKind){
+ // Keep the tool and its status mark beside the pointer, not over the plant.
+ const sx=clamp(x+16,20,W-39),sy=clamp(y-21,23,H-23);
+ ctx.save();ctx.translate(sx,sy);ctx.rotate(.72);
+ line(0,-11,0,11,'#664629',6);line(-1,-10,-1,10,'#c89a55',2.2);rr(-6,-18,12,8,2,'#825a36','#59452c',1.2);
+ path([[-9,9],[9,9],[9,18],[0,25],[-9,18]],gradient(-8,9,9,23,'#e1eff0','#829da5'),'#495f63',1.8);
+ line(-4,12,-4,18,'#f3ffff',1.5);ctx.restore();
+ if(targetKind)drawDigBadge(clamp(sx+22,15,W-16),clamp(sy+5,16,H-16),targetKind==='removable');
+}
+function drawDigBadge(x,y,ok){
+ ellipse(x,y,13,13,'#fff5dc','#294c3a',1.3);
+ if(ok){line(x-6,y,x-1,y+5,'#27854c',3);line(x-1,y+5,x+7,y-5,'#27854c',3)}
+ else{ctx.beginPath();ctx.arc(x,y,8.7,0,Math.PI*2);ctx.strokeStyle='#c13c42';ctx.lineWidth=2.8;ctx.stroke();line(x-6,y-6,x+6,y+6,'#c13c42',2.8)}
+}
 function drawPlantUI(){
  if(plantTool==='sunflower'){ctx.fillStyle='#fff1a326';ctx.fillRect(25,DEFENSE_LINE-39,W-50,76);ctx.setLineDash([6,7]);line(25,DEFENSE_LINE-39,W-25,DEFENSE_LINE-39,'#fff0a0a0',1.7);ctx.setLineDash([])}
  else if(plantTool==='nut'){ctx.fillStyle='#f9e1a51a';ctx.fillRect(25,128,W-50,DEFENSE_LINE-128)}
- const message=plantNoticeTime>0?plantNotice:plantTool==='sunflower'?'Toca la fila de abajo':plantTool==='nut'?'Toca dónde colocar la nuez':'';
- if(message){ctx.font='750 17px system-ui';const width=Math.min(W-24,ctx.measureText(message).width+24);rr((W-width)/2,112,width,32,5,'#18392eea');ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff1c6';ctx.fillText(message,W/2,128)}
+ const message=plantNoticeTime>0?plantNotice:plantTool==='sunflower'?'Toca la fila de abajo':plantTool==='nut'?'Toca dónde colocar la nuez':plantTool==='shovel'?'Toca una planta para quitarla':'';
+ if(plantTool==='shovel'&&shovelHover){const t=shovelTarget(shovelHover.x,shovelHover.y);drawShovelCursor(shovelHover.x,shovelHover.y,t?.kind)}
+ if(shovelFeedback){ctx.save();ctx.globalAlpha=Math.min(1,shovelFeedback.ttl*4);drawDigBadge(clamp(shovelFeedback.x+18,17,W-17),clamp(shovelFeedback.y-25,17,H-17),shovelFeedback.ok);ctx.restore()}
+ if(message){ctx.font='bold 17px sans-serif';const width=Math.min(W-24,ctx.measureText(message).width+24);rr((W-width)/2,112,width,32,5,'#18392eea');ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff1c6';ctx.fillText(message,W/2,128)}
 }
 function getNut(id){return placedPlants.find(p=>p.kind==='nut'&&p.id===id&&p.hp>0)}
 function touchingNut(e,x,y){
@@ -862,13 +917,14 @@ function render(){
 function loop(t){const dt=Math.min(.035,(t-last)/1000||0);last=t;step(dt);render();if(state!=='letter')requestAnimationFrame(loop)}
 function fieldPoint(e){const rect=canvas.getBoundingClientRect();return {x:(e.clientX-rect.left)*W/rect.width,y:(e.clientY-rect.top)*H/rect.height}}
 function pointer(e){mouseX=clamp(fieldPoint(e).x,40,W-40)}
-canvas.addEventListener('pointerdown',e=>{if(state!=='playing')return;const p=fieldPoint(e);if(collectSunAt(p.x,p.y))return;if(plantTool){plantAt(plantTool,p.x,p.y);return}dragging=true;canvas.setPointerCapture(e.pointerId);pointer(e)});
-canvas.addEventListener('pointermove',e=>{if(dragging&&state==='playing')pointer(e)});
-canvas.addEventListener('pointerup',()=>{dragging=false});canvas.addEventListener('pointercancel',()=>{dragging=false});
+canvas.addEventListener('pointerdown',e=>{if(state!=='playing')return;const p=fieldPoint(e);if(plantTool==='shovel'){if(e.pointerType==='mouse')shovelHover=p;digAt(p.x,p.y);return}if(collectSunAt(p.x,p.y))return;if(plantTool){plantAt(plantTool,p.x,p.y);return}dragging=true;canvas.setPointerCapture(e.pointerId);pointer(e)});
+canvas.addEventListener('pointermove',e=>{if(plantTool==='shovel'&&canPlant()){shovelHover=fieldPoint(e);return}if(dragging&&state==='playing')pointer(e)});
+canvas.addEventListener('pointerleave',()=>{shovelHover=null});
+canvas.addEventListener('pointerup',e=>{dragging=false;if(e.pointerType!=='mouse')shovelHover=null});canvas.addEventListener('pointercancel',()=>{dragging=false;shovelHover=null});
 document.addEventListener('keydown',e=>{if(state!=='playing')return;if(['ArrowLeft','ArrowRight','a','d'].includes(e.key)){e.preventDefault();keys.add(e.key)}});
 document.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('blur',()=>{keys.clear();dragging=false});
-$('plantSunflower').addEventListener('click',()=>selectPlant('sunflower'));$('plantNut').addEventListener('click',()=>selectPlant('nut'));
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&plantTool){sound.selectSeed(plantTool,false);plantTool=null;updatePlantUI()}});
+$('plantSunflower').addEventListener('click',()=>selectPlant('sunflower'));$('plantNut').addEventListener('click',()=>selectPlant('nut'));$('shovel').addEventListener('click',selectShovel);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&plantTool){if(plantTool==='shovel')sound.shovelSelect(false);else sound.selectSeed(plantTool,false);plantTool=null;updatePlantUI()}});
 $('play').addEventListener('click',readyCountdown);$('retry').addEventListener('click',readyCountdown);$('boost').addEventListener('click',activateBoost);
 $('claim').addEventListener('click',()=>{
  if(state!=='won')return;sound.stop();sound.open();sound.prize();state='letter';$('game').hidden=true;$('game').style.display='none';const stage=$('letterStage');stage.hidden=false;window.scrollTo(0,0);
