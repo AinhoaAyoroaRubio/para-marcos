@@ -39,7 +39,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('canvas'),ctx=canvas.getContext('2d'),W=560,H=650;
-const BOSS_WAVE=5,SHOT_INTERVAL=.43,MINION_SPEED=32,DEFENSE_LINE=580;
+const BOSS_WAVE=5,SHOT_INTERVAL=.43,MINION_SPEED=48,DEFENSE_LINE=580;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const keys=new Set();
 // Música y efectos sintetizados originales; no se descargan archivos de audio.
@@ -345,7 +345,7 @@ function spawnFlagReinforcements(){
  sound.summon();
 }
 function spawnWave(n){
- wave=n;dir=1;shots=[];hazards=[];fireTimer=0;hazardTimer=n===3||n===4?7:2.3;waveDelay=0;boostTime=0;boostUsed=false;fireForm=false;fireMorph=0;deathScene=null;flagDelay=0;
+ wave=n;dir=1;shots=[];hazards=[];fireTimer=0;hazardTimer=2.3;waveDelay=0;boostTime=0;boostUsed=false;fireForm=false;fireMorph=0;deathScene=null;flagDelay=0;
  const kinds=n===1?Array(5).fill('normal'):n===2?['normal','helmet','normal','helmet','normal']:n===3?['shield','helmet','shield','helmet','shield']:n===4?['flag']:['boss'];
  enemies=kinds.map((kind,i)=>makeEnemy(kind,n>=4?280:92+i*94,n===BOSS_WAVE?185:n===4?265:165,i));
  if(n===4){flagDelay=1.8;sound.flag()}
@@ -472,10 +472,10 @@ function step(dt){
  if(flagDelay>0){flagDelay=Math.max(0,flagDelay-dt);if(flagDelay===0)spawnFlagReinforcements()}
  fireTimer-=dt;if(fireTimer<=0){const snow=boostTime>0&&!fireForm,fire=fireForm,boosted=fire&&boostTime>0;shots.push({x:player.x,y:player.y-64,snow,fire,boosted});if(snow){sound.snow();puff(player.x,player.y-64,'#f7ffff',5)}else if(fire){sound.fire();puff(player.x,player.y-64,'#ffb24d',boosted?8:4)}else sound.shot();fireTimer=SHOT_INTERVAL}
  const live=enemies.filter(e=>e.hp>0),formation=live.filter(e=>e.kind!=='minion');
- const boss=wave===BOSS_WAVE,rage=!!(big&&big.rage),baseSpeed=boss?(rage?148:112):wave===1?47:wave===2?63:54,margin=boss?(rage?79:67):44;
+ const boss=wave===BOSS_WAVE,rage=!!(big&&big.rage),baseSpeed=boss?(rage?148:112):wave===1?47:63,margin=boss?(rage?79:67):44;
  const speed=baseSpeed*(big&&big.slow>0?.43:1);
  let bounce=speed>0&&formation.some(e=>e.x+dir*speed*dt>W-margin||e.x+dir*speed*dt<margin);
- if(bounce){dir*=-1;for(const e of formation){e.x=clamp(e.x,margin,W-margin);e.y+=(boss?8:wave>=3?9:13)*(e.slow>0?.43:1)}}
+ if(bounce){dir*=-1;for(const e of formation){e.x=clamp(e.x,margin,W-margin);e.y+=(boss?8:13)*(e.slow>0?.43:1)}}
  for(const e of live){
   if(e.kind==='minion'){const aim=player.x+Math.sin(clock*2+e.phase)*44;e.x=clamp(e.x+clamp(aim-e.x,-56*dt,56*dt),23,W-23);e.y+=MINION_SPEED*dt}
   else e.x=clamp(e.x+dir*speed*dt,margin,W-margin);
@@ -503,11 +503,11 @@ function step(dt){
  if(wave===BOSS_WAVE&&!activeBoss()){const defeated=enemies.find(e=>e.kind==='boss');if(defeated)startBossDeath(defeated);return}
  hazardTimer-=dt;
  if(wave>=2&&hazardTimer<=0&&formation.some(e=>e.hp>0)){
-  let pool=formation.filter(e=>e.hp>0&&(wave<3||boss||e.kind==='normal'||e.kind==='helmet'));if(!pool.length)pool=formation.filter(e=>e.hp>0);let e=pool[Math.floor(Math.random()*pool.length)];const isRage=e.rage,slowed=e.slow>0,aim=clamp((player.x-e.x)*.23,-62,62);
-  if(isRage){const sign=dir;hazards.push({x:e.x-12,y:e.y+36,vx:aim*.18-32*sign,vy:slowed?120:160,rage:true},{x:e.x+12,y:e.y+36,vx:aim*.18+32*sign,vy:slowed?112:149,rage:true});hazardTimer=slowed?3.6:3.15}
-  else{hazards.push({x:e.x,y:e.y+32,vx:clamp((player.x-e.x)*.18,-45,45),vy:boss?153:wave>=3?110:125});hazardTimer=boss?3.0:wave>=3?9.0:3.6}
+  let pool=formation.filter(e=>e.hp>0),e=pool[Math.floor(Math.random()*pool.length)];const isRage=e.rage,slowed=e.slow>0,aim=clamp((player.x-e.x)*.23,-62,62);
+  if(isRage){const sign=dir;hazards.push({x:e.x-12,y:e.y+36,vx:aim*.18-32*sign,vy:slowed?120:160,rage:true},{x:e.x+12,y:e.y+36,vx:aim*.18+32*sign,vy:slowed?112:149,rage:true});hazardTimer=slowed?3.0:2.65}
+  else{hazards.push({x:e.x,y:e.y+32,vx:clamp((player.x-e.x)*.18,-45,45),vy:boss?153:125});hazardTimer=boss?2.45:3.6}
  }
- for(const h of hazards){h.x+=h.vx*dt;h.y+=h.vy*dt;if(Math.abs(h.x-player.x)<(h.rage?18:20)&&Math.abs(h.y-(player.y-8))<(h.rage?20:24)){h.dead=true;damage()}}
+ for(const h of hazards){h.x+=h.vx*dt;h.y+=h.vy*dt;if(Math.abs(h.x-player.x)<(h.rage?20:24)&&Math.abs(h.y-player.y)<(h.rage?23:34)){h.dead=true;damage()}}
  hazards=hazards.filter(h=>!h.dead&&h.y<H+20);
  if(state!=='playing')return;
  if(flagDelay<=0&&enemies.every(e=>e.hp<=0)){if(wave===BOSS_WAVE){const defeated=enemies.find(e=>e.kind==='boss');if(defeated)startBossDeath(defeated);return}waveDelay=1.0;sound.wave();hazards=[];shots=[];$('announcement').textContent='¡Oleada superada!'}
