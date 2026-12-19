@@ -45,15 +45,31 @@
 @keyframes inForward{from{opacity:0;transform:rotateY(40deg) translateX(8px);filter:brightness(.85)}to{opacity:1;transform:none;filter:none}}
 @keyframes inBackward{from{opacity:0;transform:rotateY(-40deg) translateX(-8px);filter:brightness(.85)}to{opacity:1;transform:none;filter:none}}
 @media(prefers-reduced-motion:reduce){.letter.turn-out-forward,.letter.turn-out-backward,.letter.turn-in-forward,.letter.turn-in-backward{animation:none!important}}
+
+.plant-toolbar{display:flex;align-items:center;gap:7px;min-width:0}
+.sun-balance{display:flex;align-items:center;gap:5px;font-weight:850;color:#ffe4a0;white-space:nowrap;min-width:45px;font-size:clamp(.88rem,3.8vw,1.08rem);font-variant-numeric:tabular-nums}
+.sun-balance .sun-icon{font-size:1.55em;line-height:1;color:#ffdc76;text-shadow:0 0 9px #fbc75f80}
+.plant-toolbar .seed{flex:1;min-width:0;padding:7px 5px;min-height:44px;font-size:clamp(.74rem,3.1vw,.94rem);white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:5px;border-radius:9px}
+.seed .cost{font-size:.87em;font-weight:800;opacity:.92}
+.seed[aria-pressed="true"]{background:linear-gradient(180deg,#f9f0b3,#f3cc63);border-color:#f5dc8c;box-shadow:0 0 0 2px #fff3ad,0 4px 15px #f7d96b50}
+.seed:disabled{opacity:.42}
+.game-shell{width:min(94vw,540px,calc((100dvh - 132px)*.87))}
+.field[data-placement]{cursor:crosshair}
+@media(max-height:500px) and (orientation:landscape){.game-shell{width:min(72vw,calc((100dvh - 112px)*.87));min-width:0}.plant-toolbar .seed{min-height:32px;padding:4px 3px;font-size:.68rem}.game-shell{gap:6px}.sun-balance{font-size:.75rem;min-width:34px}}
 </style>
 </head>
 <body>
 <main class="game" id="game">
  <section class="game-shell" aria-label="Minijuego">
   <header class="hud"><span class="wave" id="waveLabel">OLEADA 1/5</span><div class="hud-right"><span class="hearts" id="hearts" aria-label="3 vidas"><span>♥</span><span>♥</span><span>♥</span></span></div></header>
+  <div class="plant-toolbar" aria-label="Plantas y soles">
+   <span class="sun-balance" aria-label="4 soles"><span class="sun-icon" aria-hidden="true">☀</span><span id="sunBalance">4</span></span>
+   <button class="action seed" id="plantSunflower" type="button" aria-pressed="false" disabled>Girasol <span class="cost">4 ☀</span></button>
+   <button class="action seed" id="plantNut" type="button" aria-pressed="false" disabled>Nuez <span class="cost">5 ☀</span></button>
+  </div>
   <div class="field" id="field">
    <canvas id="canvas" width="560" height="650" aria-label="Jardín con un lanzaguisantes de hielo y criaturas"></canvas><div class="boost-area"><button class="action boost-button" id="boost" type="button" aria-label="Activar potenciador de nieve" hidden>BOOST?!?!</button><span class="boost-status" id="boostStatus" hidden aria-live="polite"></span></div>
-   <div class="overlay start-overlay" id="start"><div class="start-panel"><button class="action" id="play">ARE YOU READY?</button><p class="start-controls">Arrastra el lanzaguisantes de hielo o usa las flechas del teclado. Dispara automáticamente. No dejes que crucen la línea.</p></div></div>
+   <div class="overlay start-overlay" id="start"><div class="start-panel"><button class="action" id="play">ARE YOU READY?</button><p class="start-controls">Arrastra el lanzaguisantes de hielo o usa las flechas del teclado. Dispara automáticamente. No dejes que crucen la línea.<br>Elige una planta y toca el jardín, recoge los soles de los girasoles en la fila de abajo.</p></div></div>
    <div class="overlay countdown-overlay" id="countdown" hidden><div class="countdown-value" id="countdownValue" role="status" aria-live="polite">3</div></div><div class="overlay loss-overlay" id="lost" hidden><div class="panel"><button class="action" id="retry">Reintentar</button><p class="loss-note" id="lossNote" hidden>no has podido ni con la parte fácil...</p></div></div>
    <div class="overlay" id="won" hidden><div class="panel win"><span class="symbol" aria-hidden="true">🎁</span><h2>Felicidades, has desbloqueado un premio!</h2><button class="action" id="claim">Obtener</button></div></div>
   </div>
@@ -69,6 +85,7 @@
 const $=id=>document.getElementById(id);
 const canvas=$('canvas'),ctx=canvas.getContext('2d'),W=560,H=650;
 const BOSS_WAVE=5,SHOT_INTERVAL=.43,MINION_SPEED=48,DEFENSE_LINE=580;
+const START_SUNS=4,SUNFLOWER_COST=4,NUT_COST=5,SUN_PERIOD=7,NUT_EAT_SECONDS=5;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const keys=new Set();
 // Música y efectos sintetizados originales; no se descargan archivos de audio.
@@ -193,6 +210,10 @@ const sound=(()=>{
  }
  function sadTick(dt){sadTimer-=dt;if(sadTimer<=0)sadPhrase()}
  return {open,stop,tick,reset,sadTick,waveGroan,
+  plant(){tone(262,.09,.045,'triangle',0,175);noise(.075,.025,0,800)},
+  collectSun(){tone(880,.12,.045,'sine');tone(1320,.13,.025,'triangle',.06)},
+  sproutSun(){tone(659,.14,.026,'sine');tone(988,.16,.022,'triangle',.10)},
+  nutCrunch(){noise(.09,.038,0,2100);tone(165,.08,.019,'triangle',0,85)},
   shot(){tone(540,.085,.043,'triangle',0,255);tone(1150,.042,.016,'sine',.004,560)},
   impact(){tone(240,.085,.055,'triangle',0,90);noise(.085,.036,0,1250)},
   armor(){noise(.2,.07,0,2600);tone(980,.12,.038,'triangle',0,510);tone(1480,.09,.028,'sine',.07,850)},
@@ -222,6 +243,116 @@ const sound=(()=>{
 })();
 
 let state='ready',wave=1,lives=3,player={x:280,y:580,hit:0},enemies=[],shots=[],hazards=[],particles=[],dir=1,fireTimer=0,hazardTimer=0,waveDelay=0,clock=0,last=0,dragging=false,mouseX=null,shake=0,boostTime=0,boostUsed=false,fireForm=false,fireMorph=0,deathScene=null,flagDelay=0,waveIntro=0;
+let sunBalance=START_SUNS,placedPlants=[],plantTool=null,nextPlantId=1,crunchTimer=0,plantNotice='',plantNoticeTime=0;
+function canPlant(){const b=activeBoss();return state==='playing'&&fireMorph<=0&&!(b&&(b.rageIntro>0||b.brainTimer>0))}
+function updatePlantUI(){
+ const active=canPlant(),flower=$('plantSunflower'),nut=$('plantNut'),balance=$('sunBalance');
+ if(balance.textContent!==String(sunBalance)){balance.textContent=String(sunBalance);balance.parentElement.setAttribute('aria-label',sunBalance+' soles')}
+ flower.disabled=!active||sunBalance<SUNFLOWER_COST;nut.disabled=!active||sunBalance<NUT_COST;
+ if(!active||(plantTool==='sunflower'&&sunBalance<SUNFLOWER_COST)||(plantTool==='nut'&&sunBalance<NUT_COST))plantTool=null;
+ flower.setAttribute('aria-pressed',String(plantTool==='sunflower'));nut.setAttribute('aria-pressed',String(plantTool==='nut'));
+ if(plantTool)$('field').setAttribute('data-placement',plantTool);else $('field').removeAttribute('data-placement');
+}
+function resetPlants(){sunBalance=START_SUNS;placedPlants=[];plantTool=null;nextPlantId=1;crunchTimer=0;plantNotice='';plantNoticeTime=0;updatePlantUI()}
+function selectPlant(kind){
+ if(!canPlant()||sunBalance<(kind==='sunflower'?SUNFLOWER_COST:NUT_COST))return;
+ plantTool=plantTool===kind?null:kind;mouseX=null;dragging=false;plantNoticeTime=0;updatePlantUI();
+}
+function plantingMessage(t){plantNotice=t;plantNoticeTime=1.5}
+function plantAt(kind,x,y){
+ if(!canPlant())return false;
+ const cost=kind==='sunflower'?SUNFLOWER_COST:NUT_COST;
+ if(sunBalance<cost)return false;
+ if(kind==='sunflower'){
+  if(y<DEFENSE_LINE-39||y>H-6){plantingMessage('Girasoles solo en la fila de abajo');return false}
+  y=DEFENSE_LINE;
+ }else if(y<128||y>DEFENSE_LINE+23){plantingMessage('Planta la nuez en el césped');return false}
+ x=clamp(x,35,W-35);y=clamp(y,137,DEFENSE_LINE);
+ if(placedPlants.some(p=>Math.hypot(p.x-x,p.y-y)<(p.kind==='nut'&&kind==='nut'?51:54))){plantingMessage('Este sitio ya está ocupado');return false}
+ // Never place a nut directly inside an enemy; plant it in its path instead.
+ if(kind==='nut'&&enemies.some(e=>e.hp>0&&Math.abs(e.x-x)<(e.kind==='boss'?43:e.kind==='minion'?18:23)&&Math.abs(e.y-y)<(e.kind==='boss'?55:29))){plantingMessage('Elige un espacio libre');return false}
+ sunBalance-=cost;placedPlants.push({kind,id:nextPlantId++,x,y,age:0,charge:0,suns:0,sunRise:0,hp:NUT_EAT_SECONDS,biteStep:0});
+ plantTool=null;plantNoticeTime=0;sound.plant();puff(x,y-8,'#d7ca86',7);updatePlantUI();return true;
+}
+function tickPlants(dt){
+ plantNoticeTime=Math.max(0,plantNoticeTime-dt);crunchTimer=Math.max(0,crunchTimer-dt);
+ for(const p of placedPlants){p.age+=dt;
+  if(p.kind==='sunflower'){
+   p.charge+=dt;p.sunRise=Math.max(0,p.sunRise-dt);
+   if(p.charge>=SUN_PERIOD-1e-8){p.charge-=SUN_PERIOD;if(p.charge<0)p.charge=0;p.suns++;p.sunRise=.55;sound.sproutSun();puff(p.x,p.y-31,'#fff09a',9)}
+  }
+ }
+}
+function sunPosition(p){const t=1-clamp(p.sunRise/.55,0,1),ease=1-Math.pow(1-t,3);return {x:p.x,y:p.y-35-58*ease-5*Math.sin(Math.PI*t)+Math.sin(clock*2+p.id)*2}}
+function collectSunAt(x,y){
+ if(!canPlant())return false;
+ for(const p of placedPlants){if(p.kind!=='sunflower'||p.suns<1)continue;const pos=sunPosition(p);
+  if(Math.hypot(x-pos.x,y-pos.y)<=31){sunBalance+=p.suns;p.suns=0;sound.collectSun();puff(pos.x,pos.y,'#ffe475',12);updatePlantUI();return true}
+ }
+ return false;
+}
+function drawSunflower(p){
+ const charge=clamp(p.charge/SUN_PERIOD,0,1),sway=Math.sin(clock*2+p.id)*2.1;
+ ctx.save();ctx.translate(p.x,p.y);ctx.scale(.90+.10*Math.min(1,p.age*5),.90+.10*Math.min(1,p.age*5));
+ ellipse(0,23,26,7,'#234c3859');
+ line(0,20,sway,-20,'#397b45',8);path([[-2,17],[-28,8],[-18,-2],[-8,1],[0,13]],gradient(-25,-4,0,18,'#92c970','#4a9854'),'#39764c',1.8);
+ path([[1,15],[11,1],[28,-4],[23,11],[4,21]],gradient(1,1,25,20,'#addb7a','#4e9857'),'#39764c',1.8);
+ ctx.translate(sway,-25);
+ if(charge>.1){const rad=41+charge*12,g=ctx.createRadialGradient(0,0,5,0,0,rad);g.addColorStop(0,'rgba(255,230,124,'+(.08+.36*charge)+')');g.addColorStop(1,'#ffe79800');ellipse(0,0,rad,rad,g)}
+ const petals=12;
+ for(let i=0;i<petals;i++){const a=i*Math.PI*2/petals;ctx.save();ctx.rotate(a);ellipse(0,-24,8.5,13.7,gradient(0,-37,0,-12,'#fff0a0',charge>.6?'#f4b734':'#d99b40'),'#af823b',1.1);ctx.restore()}
+ ellipse(0,0,22,22,gradient(-15,-21,18,21,'#c38d51','#8e5d37'),'#815c37',2);
+ ellipse(0,-1,18,18,gradient(-12,-13,13,16,'#e0ad63','#a77543'));
+ ellipse(-7,-3,3.0,4.4,'#42362b');ellipse(7,-3,3.0,4.4,'#42362b');ellipse(-8,-4.8,1.1,1.2,'#fff0c1');ellipse(6,-4.8,1.1,1.2,'#fff0c1');
+ ctx.beginPath();ctx.moveTo(-5,5);ctx.quadraticCurveTo(0,10,5,5);ctx.strokeStyle='#63452f';ctx.lineWidth=1.8;ctx.stroke();
+ if(charge>.72){for(let i=0;i<3;i++){const a=clock*1.6+i*2.1;ellipse(Math.cos(a)*36,Math.sin(a)*36,1.6+charge,1.6+charge,'#fff4b0')}}
+ ctx.restore();
+}
+function drawNut(p){
+ const fraction=clamp(p.hp/NUT_EAT_SECONDS,0,1),bite=1-fraction;
+ ctx.save();ctx.translate(p.x,p.y);const pop=.87+.13*Math.min(1,p.age*5);ctx.scale(pop,pop);
+ ellipse(0,23,28,8,'#24473366');
+ ctx.beginPath();ctx.moveTo(-22,18);ctx.bezierCurveTo(-31,5,-27,-20,-16,-31);ctx.bezierCurveTo(-5,-41,13,-37,22,-24);ctx.bezierCurveTo(34,-9,30,17,14,25);ctx.bezierCurveTo(0,30,-15,28,-22,18);ctx.closePath();
+ ctx.fillStyle=gradient(-24,-30,29,25,'#d7b17b','#9c6c47');ctx.fill();ctx.strokeStyle='#76553b';ctx.lineWidth=2.2;ctx.stroke();ctx.save();ctx.clip();
+ // Irregular bites are cut out of the shell as the zombies devour it.
+ for(let i=0;i<Math.floor(bite*5);i++){const angle=-1.52+i*.63;ellipse(Math.sin(angle)*27,Math.cos(angle)*-24-9,8+2*i,9+1.5*i,'#7c5236')}
+ ctx.restore();
+ line(-16,-19,-10,-8,'#be925b',2.1);line(13,-22,17,-14,'#b58653',2.1);
+ ellipse(-8,-2,4,5.4,'#f3e7d2','#79593f',1.1);ellipse(8,-2,4,5.4,'#f3e7d2','#79593f',1.1);ellipse(-7,-3,1.9,3,'#493f36');ellipse(7,-3,1.9,3,'#493f36');
+ ctx.beginPath();ctx.moveTo(-6,11);ctx.quadraticCurveTo(0,bite>.3?5:15,6,11);ctx.strokeStyle='#6b5039';ctx.lineWidth=2;ctx.stroke();
+ if(bite>.18){line(-23,-14,-13,-5,'#805536',2.2);line(-13,-5,-19,4,'#805536',1.8)}if(bite>.55){line(20,-19,12,-10,'#805536',2.2);line(12,-10,21,0,'#805536',1.7)}
+ ctx.restore();
+ if(fraction<.99){rr(p.x-22,p.y+31,44,4,2,'#26392da0');rr(p.x-22,p.y+31,44*fraction,4,2,fraction>.35?'#f2d896':'#e98b70')}
+}
+function drawSun(p){
+ const pos=sunPosition(p),r=16;
+ ctx.save();ctx.translate(pos.x,pos.y);
+ const g=ctx.createRadialGradient(0,0,3,0,0,31);g.addColorStop(0,'#fff3a7d0');g.addColorStop(1,'#ffe49e00');ellipse(0,0,31,31,g);
+ for(let i=0;i<12;i++){const a=i*Math.PI/6+clock*.30;line(Math.cos(a)*18,Math.sin(a)*18,Math.cos(a)*24,Math.sin(a)*24,'#ffd56a',2.8)}
+ ellipse(0,0,r,r,gradient(-9,-12,10,13,'#fff8b6','#f4bd4e'),'#d79938',1.7);ellipse(-5,-6,5,4,'#fff9d6');
+ if(p.suns>1){rr(9,8,Math.max(23,13+String(p.suns).length*9),18,5,'#704e28');ctx.fillStyle='#fff7d1';ctx.font='bold 12px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('×'+p.suns,13,17)}
+ ctx.restore();
+}
+function drawPlantUI(){
+ if(plantTool==='sunflower'){ctx.fillStyle='#fff1a326';ctx.fillRect(25,DEFENSE_LINE-39,W-50,76);ctx.setLineDash([6,7]);line(25,DEFENSE_LINE-39,W-25,DEFENSE_LINE-39,'#fff0a0a0',1.7);ctx.setLineDash([])}
+ else if(plantTool==='nut'){ctx.fillStyle='#f9e1a51a';ctx.fillRect(25,128,W-50,DEFENSE_LINE-128)}
+ const message=plantNoticeTime>0?plantNotice:plantTool==='sunflower'?'Toca la fila de abajo':plantTool==='nut'?'Toca dónde colocar la nuez':'';
+ if(message){ctx.font='750 17px system-ui';const width=Math.min(W-24,ctx.measureText(message).width+24);rr((W-width)/2,112,width,32,5,'#18392eea');ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff1c6';ctx.fillText(message,W/2,128)}
+}
+function getNut(id){return placedPlants.find(p=>p.kind==='nut'&&p.id===id&&p.hp>0)}
+function touchingNut(e,x,y){
+ const boss=e.kind==='boss',rx=(boss?(e.rage?54:49):e.kind==='minion'?17:24)+25,ry=(boss?(e.rage?56:51):e.kind==='minion'?21:26)+27;
+ return placedPlants.find(p=>p.kind==='nut'&&p.hp>0&&Math.pow((p.x-x)/rx,2)+Math.pow((p.y-y)/ry,2)<=1)
+}
+function stopForNut(e,nx,ny,dt){
+ let n=getNut(e.eatingNut)||touchingNut(e,nx,ny);
+ if(!n){e.eatingNut=null;return false}
+ e.eatingNut=n.id;n.hp=Math.max(0,n.hp-dt);
+ const nextStep=Math.floor((1-n.hp/NUT_EAT_SECONDS)*5+1e-7);
+ if(nextStep>n.biteStep){n.biteStep=nextStep;puff(n.x,n.y-12,'#c49765',8);if(crunchTimer<=0){sound.nutCrunch();crunchTimer=.12}}
+ if(n.hp<=1e-7){n.hp=0;puff(n.x,n.y-8,'#d8b27e',15)}
+ return true;
+}
 function rnd(seed){return ((Math.sin(seed*127.1+311.7)*43758.5453)%1+1)%1}
 function ellipse(x,y,rx,ry,fill,stroke=null,lw=2){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke()}}
 function path(points,fill,stroke=null,lw=2){ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.lineJoin='round';ctx.stroke()}}
@@ -278,7 +409,7 @@ function drawPlant(x,y,scale=1,sad=false){
  ctx.restore();
 }
 function drawMinion(e){
- ctx.save();ctx.translate(e.x,e.y);const swing=Math.sin(clock*14+e.phase)*4;
+ ctx.save();ctx.translate(e.x,e.y);const swing=e.eatingNut?0:Math.sin(clock*14+e.phase)*4;
  ellipse(0,20,19,5,'#23423155');
  // Original blocky baby zombie: ragged teal tunic, patched indigo trousers,
  // and a disproportionate moss-green head with its own pixel facial expression.
@@ -302,7 +433,7 @@ function drawMinion(e){
  // Asymmetrical, sharply pixelated eyes and teeth; not a copied game texture.
  ctx.fillStyle='#354c39';ctx.fillRect(-11,-23,8,6);ctx.fillRect(3,-22,8,5);
  ctx.fillStyle='#e6d9a1';ctx.fillRect(-8,-22,3,3);ctx.fillRect(5,-21,3,3);
- ctx.fillStyle='#52613e';ctx.fillRect(-4,-15,3,3);ctx.fillRect(-7,-11,14,4);
+ ctx.fillStyle='#52613e';ctx.fillRect(-4,-15,3,3);ctx.fillRect(-7,-11,14,e.eatingNut?4+Math.abs(Math.sin(clock*12))*4:4);
  ctx.fillStyle='#f0e2b9';ctx.fillRect(-4,-11,3,2);ctx.fillRect(3,-9,2,2);
  ctx.restore();rr(e.x-16,e.y-38,32,4,2,'#263f2fba');if(e.hp>0)rr(e.x-16,e.y-38,32*e.hp/e.maxHp,4,2,'#d6dda1');
 }
@@ -351,7 +482,7 @@ function drawBossCrown(){path([[-23,-35],[-25,-56],[-12,-50],[0,-64],[12,-50],[2
 function drawEnemy(e){
  if(e.kind==='minion'){drawMinion(e);return}
  const boss=e.kind==='boss',rage=boss&&e.rage,dying=!!e.deathPose,helmet=(e.kind==='helmet'||e.kind==='shield')&&e.hp>3,shield=e.kind==='shield'&&e.hp>6,flag=e.kind==='flag',sz=rage?2.16:boss?1.95:1;
- ctx.save();ctx.translate(e.x,e.y);ctx.scale(sz,sz);const sway=dying?0:Math.sin(clock*(rage?12:5)+e.phase)*3;
+ ctx.save();ctx.translate(e.x,e.y);ctx.scale(sz,sz);const sway=dying||e.eatingNut?0:Math.sin(clock*(rage?12:5)+e.phase)*3;
  if(rage&&(!dying||e.auraAlpha>0)){
   ctx.save();const auraOpacity=ctx.globalAlpha*(dying?e.auraAlpha:1),t=clock;
   // A soft, breathing energy aura that surrounds the entire body.
@@ -388,8 +519,8 @@ function drawEnemy(e){
  ellipse(0,-22,23,22,e.flash>0?'#d9faff':rage?'#838e72':boss?'#b4b98c':'#a7c597',rage?'#432e43':'#526b52',2.5);
  if(!boss)path([[-18,-35],[-13,-46],[-6,-39],[5,-49],[9,-40],[21,-43],[19,-31]],'#496b57','#3a5148',2);
  if(!rage&&!dying){ellipse(-9,-23,8,7,'#f6eadb','#526b52',1.4);ellipse(9,-22,6,8,'#f6eadb','#526b52',1.4);ellipse(-7,-22,3.5,3.5,'#243d35');ellipse(8,-21,3.2,3.2,'#243d35');
- rr(-9,-12,18,8,3,'#47594e');rr(-6,-12,4,4,1,'#fff2dc');rr(2,-12,4,3,1,'#fff2dc');}
- if(rage&&!dying){path([[-19,-32],[-3,-24],[-4,-17],[-17,-19]],'#fff0d3','#502433',1.8);path([[3,-24],[19,-32],[17,-19],[4,-17]],'#fff0d3','#502433',1.8);ellipse(-10,-23,4,4,'#f8424f','#6c293a',1.4);ellipse(10,-23,4,4,'#f8424f','#6c293a',1.4);const chewing=e.brainTimer>0&&e.brainElapsed<2.35,jaw=chewing?5+10*Math.abs(Math.sin(e.brainElapsed*19)):12;rr(-14,-13,28,jaw,3,'#34253c');for(const x of [-11,-4,3,10])path([[x,-12],[x+4,-12],[x+2,-12+Math.min(7,jaw*.57)]],'#fbe5c1');line(-20,-31,-4,-25,'#4e293d',3);line(4,-25,20,-31,'#4e293d',3)}
+ rr(-9,-12,18,e.eatingNut?5+Math.abs(Math.sin(clock*12))*8:8,3,'#47594e');rr(-6,-12,4,4,1,'#fff2dc');rr(2,-12,4,3,1,'#fff2dc');}
+ if(rage&&!dying){path([[-19,-32],[-3,-24],[-4,-17],[-17,-19]],'#fff0d3','#502433',1.8);path([[3,-24],[19,-32],[17,-19],[4,-17]],'#fff0d3','#502433',1.8);ellipse(-10,-23,4,4,'#f8424f','#6c293a',1.4);ellipse(10,-23,4,4,'#f8424f','#6c293a',1.4);const chewing=e.brainTimer>0&&e.brainElapsed<2.35,jaw=chewing?5+10*Math.abs(Math.sin(e.brainElapsed*19)):e.eatingNut?5+10*Math.abs(Math.sin(clock*12)):12;rr(-14,-13,28,jaw,3,'#34253c');for(const x of [-11,-4,3,10])path([[x,-12],[x+4,-12],[x+2,-12+Math.min(7,jaw*.57)]],'#fbe5c1');line(-20,-31,-4,-25,'#4e293d',3);line(4,-25,20,-31,'#4e293d',3)}
  if(dying){
   for(const x of [-10,10]){line(x-4,-28,x+4,-20,'#46303d',2.9);line(x+4,-28,x-4,-20,'#46303d',2.9)}
   rr(-9,-13,18,10,5,'#4c3541');rr(-6,-13,5,4,1,'#eee1c8');
@@ -498,10 +629,10 @@ function spawnWave(n,announce=true){
  if(waveIntro>0)sound.waveGroan(n===BOSS_WAVE);
  updateHud();updateBoostUI();$('announcement').textContent='';
 }
-function begin(){$('countdown').hidden=true;sound.stop();sound.open();sound.reset();state='playing';lives=3;player={x:280,y:580,hit:0};particles=[];mouseX=null;dragging=false;keys.clear();$('start').hidden=true;$('lost').hidden=true;$('won').hidden=true;spawnWave(1)}
+function begin(){$('countdown').hidden=true;sound.stop();sound.open();sound.reset();state='playing';lives=3;player={x:280,y:580,hit:0};particles=[];mouseX=null;dragging=false;keys.clear();$('start').hidden=true;$('lost').hidden=true;$('won').hidden=true;resetPlants();spawnWave(1)}
 function readyCountdown(){
  if(state!=='ready'&&state!=='lost')return;
- state='countdown';sound.stop();sound.open();$('start').hidden=true;$('lost').hidden=true;$('won').hidden=true;
+ state='countdown';resetPlants();sound.stop();sound.open();$('start').hidden=true;$('lost').hidden=true;$('won').hidden=true;
  lives=3;player={x:280,y:580,hit:0};particles=[];mouseX=null;dragging=false;keys.clear();spawnWave(1);
  $('countdown').hidden=false;
  function number(n){$('countdownValue').textContent=String(n);sound.count(n)}
@@ -589,6 +720,7 @@ function lose(){if(state!=='playing')return;lives=0;updateHud();$('lossNote').hi
 function damage(){if(player.hit>0||state!=='playing')return;sound.hurt();lives--;player.hit=(activeBoss()?.rage)?3.15:1.15;shake=.22;puff(player.x,player.y,'#f6ded0',10);updateHud();updateBoostUI();if(lives===0)lose()}
 function win(){state='won';boostTime=0;updateBoostUI();sound.stop();sound.open();sound.victory();$('won').hidden=false;$('announcement').textContent='';puff(280,320,'#e9d095',25)}
 function step(dt){
+ updatePlantUI();
  // Freeze the entire game clock and combat, preserving all positions and timers during the cinematic.
  if(state==='playing'&&fireMorph>0){fireMorph=Math.max(0,fireMorph-dt);if(fireMorph===0){fireForm=true;if(boostTime<=0)boostUsed=false;fireTimer=Math.min(fireTimer,.03);updateBoostUI()}return}
  clock+=dt;shake=Math.max(0,shake-dt);particles=particles.filter(p=>p.life>0);for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=52*dt;p.life-=dt}
@@ -596,7 +728,7 @@ function step(dt){
  if(state==='dying'){advanceBossDeath(dt);return}
  if(state!=='playing')return;
  // A two-second start cue before any timers, movement, or enemy attacks are allowed.
- if(waveIntro>0){waveIntro=Math.max(0,waveIntro-dt);if(waveIntro===0&&wave===4)sound.flag();return}
+ if(waveIntro>0){tickPlants(dt);waveIntro=Math.max(0,waveIntro-dt);if(waveIntro===0&&wave===4)sound.flag();return}
  const big=activeBoss();
  if(big){
   big.battleElapsed+=dt;
@@ -612,6 +744,7 @@ function step(dt){
   if(big.brainHealed){advanceHeal(big,dt);big.laugh=Math.max(0,big.laugh-dt)}
   if(big.brainTimer===0){big.shownHp=big.maxHp;big.laugh=0;fireTimer=0;updateBoostUI()}return
  }
+ tickPlants(dt);
  player.hit=Math.max(0,player.hit-dt);sound.tick(dt,wave===BOSS_WAVE,!!(big&&big.rage));boostTime=Math.max(0,boostTime-dt);updateBoostUI();
  let dx=(keys.has('ArrowRight')||keys.has('d')?1:0)-(keys.has('ArrowLeft')||keys.has('a')?1:0);
  if(dx){player.x=clamp(player.x+dx*330*dt,40,W-40);mouseX=null}
@@ -623,11 +756,13 @@ function step(dt){
  const live=enemies.filter(e=>e.hp>0),formation=live.filter(e=>e.kind!=='minion');
  const boss=wave===BOSS_WAVE,rage=!!(big&&big.rage),baseSpeed=boss?(rage?148:112):wave===1?47:63,margin=boss?(rage?79:67):44;
  const speed=baseSpeed*(big&&big.slow>0?.43:1);
- let bounce=speed>0&&formation.some(e=>e.x+dir*speed*dt>W-margin||e.x+dir*speed*dt<margin);
- if(bounce){dir*=-1;for(const e of formation){e.x=clamp(e.x,margin,W-margin);e.y+=(boss?8:13)*(e.slow>0?.43:1)}}
+ let bounce=speed>0&&formation.some(e=>!getNut(e.eatingNut)&&(e.x+dir*speed*dt>W-margin||e.x+dir*speed*dt<margin));
+ if(bounce)dir*=-1;
  for(const e of live){
-  if(e.kind==='minion'){const aim=player.x+Math.sin(clock*2+e.phase)*44;e.x=clamp(e.x+clamp(aim-e.x,-56*dt,56*dt),23,W-23);e.y+=MINION_SPEED*dt}
-  else e.x=clamp(e.x+dir*speed*dt,margin,W-margin);
+  let nx,ny=e.y;
+  if(e.kind==='minion'){const aim=player.x+Math.sin(clock*2+e.phase)*44;nx=clamp(e.x+clamp(aim-e.x,-56*dt,56*dt),23,W-23);ny+=MINION_SPEED*dt}
+  else{nx=clamp((bounce?clamp(e.x,margin,W-margin):e.x)+dir*speed*dt,margin,W-margin);if(bounce)ny+=(boss?8:13)*(e.slow>0?.43:1)}
+  if(!stopForNut(e,nx,ny,dt)){e.x=nx;e.y=ny}
   // Any live invader reaching the defensive line immediately ends the run,
   // independent of its horizontal alignment with the plant or remaining hearts.
   const front=e.kind==='boss'?(e.rage?56:51):e.kind==='minion'?21:26;
@@ -635,6 +770,7 @@ function step(dt){
   e.flash=Math.max(0,e.flash-dt);e.slow=Math.max(0,(e.slow||0)-dt);e.shownHp+=(e.hp-e.shownHp)*Math.min(1,dt*7);
   if(e.burn>0){const tick=Math.min(dt,e.burn);e.burn-=tick;if(hitEnemy(e,e.burnRate*tick))return}
  }
+ placedPlants=placedPlants.filter(p=>p.kind!=='nut'||p.hp>0);
  // Nearest enemy to the muzzle intercepts a projectile first.
  const targets=[...live].sort((a,b)=>b.y-a.y);
  shotLoop:for(const s of shots){s.y-=(s.snow?460:500)*dt;for(const e of targets){if(e.hp<=0)continue;
@@ -675,10 +811,12 @@ function render(){
   if(entrance)drawEmergence(e,entranceProgress);else{drawEnemy(e);drawBurn(e)}
  }
  if(state==='dying')drawBossDeath();
+ for(const p of placedPlants)if(p.kind==='sunflower')drawSunflower(p);else drawNut(p);
  if(fireMorph<=0)drawPlant(player.x,player.y);
  for(const s of shots){if(s.fire){const radius=s.boosted?10:6;for(let i=0;i<4;i++){const x=s.x+Math.sin(clock*14+i*2)*radius*.55,y=s.y+8+i*5;ellipse(x,y,Math.max(1,radius-i*2),Math.max(1,radius-i*1.6),'#ed813d8c')}ellipse(s.x,s.y,radius,radius*1.2,'#eb6428','#b43c28',1.7);ellipse(s.x,s.y-2,radius*.65,radius*.75,'#ffb64d');ellipse(s.x-1,s.y-3,radius*.35,radius*.4,'#fff0a1')}else if(s.snow){ellipse(s.x,s.y+9,13,16,'#e6f9ff65');for(let i=0;i<5;i++){const yy=s.y+12+i*4;ellipse(s.x+Math.sin(clock*20+i*3)*6,yy,2.5-i*.25,2.5-i*.25,'#efffffaa')}ctx.save();ctx.translate(s.x,s.y);ctx.rotate(clock*3);ellipse(0,0,5,5,'#ffffff');for(let i=0;i<6;i++){const a=i*Math.PI/3,c=Math.cos(a),q=Math.sin(a);line(0,0,c*13,q*13,'#568ea0',4);line(0,0,c*13,q*13,'#ffffff',2.6);for(const d of [-1,1])line(c*8,q*8,c*5+Math.cos(a+d*Math.PI/2)*4,q*5+Math.sin(a+d*Math.PI/2)*4,'#ffffff',2.2)}ctx.restore()}else{line(s.x,s.y+10,s.x,s.y-4,'#e7fcff99',4);ellipse(s.x,s.y,6,8,'#acddec','#e3ffff',2);ellipse(s.x-1.6,s.y-2,2,2.6,'#ffffff')}}
  for(const h of hazards){if(h.rage){ellipse(h.x,h.y,12,13,'#ea514d44');ellipse(h.x,h.y,9,10,'#bc3d50','#672840',2);ellipse(h.x-2,h.y-3,3,3,'#ffb4a1')}else{ellipse(h.x,h.y,9,10,'#805e9c','#4f4168',2);ellipse(h.x-2,h.y-3,3,3,'#ddb4e0')}}
  for(const p of particles){ctx.globalAlpha=clamp(p.life/p.max,0,1);ellipse(p.x,p.y,p.r,p.r,p.c);ctx.globalAlpha=1}
+ if(fireMorph<=0){for(const p of placedPlants)if(p.kind==='sunflower'&&p.suns>0)drawSun(p);if(state==='playing')drawPlantUI()}
  if(fireMorph>0){
   const p=1-fireMorph/2.6,z=Math.sin(Math.PI*p),x=player.x+(W/2-player.x)*z,y=player.y+(H*.56-player.y)*z,zoom=1+2.35*z,hot=p>.49;
   ctx.fillStyle='rgba(12,21,28,'+(.78*z)+')';ctx.fillRect(0,0,W,H);
@@ -690,12 +828,15 @@ function render(){
  ctx.restore();
 }
 function loop(t){const dt=Math.min(.035,(t-last)/1000||0);last=t;step(dt);render();if(state!=='letter')requestAnimationFrame(loop)}
-function pointer(e){const rect=canvas.getBoundingClientRect();mouseX=clamp((e.clientX-rect.left)*W/rect.width,40,W-40)}
-canvas.addEventListener('pointerdown',e=>{if(state!=='playing')return;dragging=true;canvas.setPointerCapture(e.pointerId);pointer(e)});
+function fieldPoint(e){const rect=canvas.getBoundingClientRect();return {x:(e.clientX-rect.left)*W/rect.width,y:(e.clientY-rect.top)*H/rect.height}}
+function pointer(e){mouseX=clamp(fieldPoint(e).x,40,W-40)}
+canvas.addEventListener('pointerdown',e=>{if(state!=='playing')return;const p=fieldPoint(e);if(collectSunAt(p.x,p.y))return;if(plantTool){plantAt(plantTool,p.x,p.y);return}dragging=true;canvas.setPointerCapture(e.pointerId);pointer(e)});
 canvas.addEventListener('pointermove',e=>{if(dragging&&state==='playing')pointer(e)});
 canvas.addEventListener('pointerup',()=>{dragging=false});canvas.addEventListener('pointercancel',()=>{dragging=false});
 document.addEventListener('keydown',e=>{if(state!=='playing')return;if(['ArrowLeft','ArrowRight','a','d'].includes(e.key)){e.preventDefault();keys.add(e.key)}});
 document.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('blur',()=>{keys.clear();dragging=false});
+$('plantSunflower').addEventListener('click',()=>selectPlant('sunflower'));$('plantNut').addEventListener('click',()=>selectPlant('nut'));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&plantTool){plantTool=null;updatePlantUI()}});
 $('play').addEventListener('click',readyCountdown);$('retry').addEventListener('click',readyCountdown);$('boost').addEventListener('click',activateBoost);
 $('claim').addEventListener('click',()=>{
  if(state!=='won')return;sound.stop();sound.open();sound.prize();state='letter';$('game').hidden=true;$('game').style.display='none';const stage=$('letterStage');stage.hidden=false;window.scrollTo(0,0);
@@ -703,7 +844,7 @@ $('claim').addEventListener('click',()=>{
  function show(){sound.stop();stage.classList.add('revealed');$('letter').inert=false;$('greeting').focus({preventScroll:true})}
  if(reduced){setTimeout(show,400);return}setTimeout(()=>{stage.classList.add('unseal');sound.paper()},360);setTimeout(()=>{stage.classList.add('extract');sound.unfold()},1160);setTimeout(show,2110);
 });
-spawnWave(1);requestAnimationFrame(loop);
+spawnWave(1);updatePlantUI();requestAnimationFrame(loop);
 </script><script>
 (function(){
  const pages=Array.from(document.querySelectorAll('#paperStack .letter'));
